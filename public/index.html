@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PMCast</title>
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#ff3b5c" />
+  <script src="/hls.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, sans-serif; background: #0d0d0f; color: #f5f5f7; }
+    header { padding: 14px 24px; background: #16161a; border-bottom: 1px solid #27272e; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; }
+    .logo { font-size: 22px; font-weight: 800; color: #ff3b5c; cursor: pointer; }
+    .search-bar { padding: 9px 14px; border-radius: 20px; border: 1px solid #32323b; background: #0d0d0f; color: #fff; width: 260px; max-width: 100%; }
+    .header-actions { display: flex; align-items: center; gap: 10px; }
+    .btn-primary { background: #ff3b5c; color: #fff; border: none; padding: 8px 16px; border-radius: 20px; font-weight: 600; cursor: pointer; font-size: 13px; }
+    .btn-outline { background: #1f1f26; color: #fff; border: 1px solid #32323b; padding: 8px 14px; border-radius: 20px; font-weight: 600; cursor: pointer; font-size: 13px; }
+    .btn-outline:hover { border-color: #ff3b5c; }
+    .container { max-width: 1120px; margin: 24px auto; padding: 0 16px; }
+    video { width: 100%; max-height: 540px; background: #000; border-radius: 12px; display: block; }
+    .now-playing { margin: 16px 0 20px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid #27272e; }
+    .now-playing h2 { margin: 0 0 6px; font-size: 22px; }
+    .now-playing p { margin: 0; color: #9ca3af; font-size: 14px; }
+    .action-btns { display: flex; flex-wrap: wrap; gap: 10px; }
+    .box { background: #16161a; border: 1px solid #27272e; padding: 18px; border-radius: 12px; margin-bottom: 24px; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    input[type="text"], input[type="password"] { padding: 10px 12px; border-radius: 8px; border: 1px solid #32323b; background: #0d0d0f; color: #fff; }
+    .grow { flex: 1; min-width: 200px; }
+    .comment-item { padding: 10px 0; border-top: 1px solid #27272e; }
+    .comment-item strong { color: #ff3b5c; font-size: 14px; }
+    .comment-item span { color: #71717a; font-size: 12px; margin-left: 8px; }
+    .comment-item p { margin: 4px 0 0; font-size: 14px; color: #e4e4e7; }
+    #status { width: 100%; font-size: 13px; color: #38bdf8; margin-top: 6px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; margin-bottom: 40px; }
+    .card { background: #16161a; border-radius: 12px; overflow: hidden; cursor: pointer; border: 1px solid #27272e; transition: 0.2s; }
+    .card:hover { border-color: #ff3b5c; transform: translateY(-3px); }
+    .thumb { width: 100%; aspect-ratio: 16 / 9; background: #1f1f26; display: flex; align-items: center; justify-content: center; font-size: 32px; color: #ff3b5c; object-fit: cover; }
+    .card-body { padding: 14px; display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .card h3 { margin: 0 0 6px; font-size: 16px; }
+    .card span { color: #9ca3af; font-size: 13px; }
+    .del-btn { background: transparent; border: 1px solid #32323b; color: #9ca3af; border-radius: 6px; padding: 4px 8px; cursor: pointer; }
+    .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,0.75); display: none; align-items: center; justify-content: center; z-index: 50; }
+    .modal-box { background: #16161a; border: 1px solid #27272e; padding: 24px; border-radius: 14px; width: 340px; max-width: 90%; display: flex; flex-direction: column; gap: 12px; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+   <header>
+    <div class="logo" id="home-logo">▶ PMCast</div>
+    <div class="row" style="gap:6px;">
+      <input type="search" id="search-input" readonly onclick="this.removeAttribute('readonly');" onfocus="this.removeAttribute('readonly');" class="search-bar" placeholder="Search videos or creators..." />
+      <button type="button" class="btn-outline" id="search-btn">🔍</button>
+    </div>
+    <div class="header-actions">
+      <button class="btn-outline" id="install-btn">📲 Install App</button>
+      <span id="user-badge" style="font-size: 13px; color: #38bdf8;"></span>
+      <button class="btn-primary" id="open-auth-btn">Log In / Sign Up</button>
+      <button class="btn-outline hidden" id="logout-btn">Log Out</button>
+    </div>
+  </header>
+
+  <div class="container">
+    <div id="player-section" class="hidden">
+      <video id="player" controls></video>
+      <div class="now-playing">
+        <div>
+          <h2 id="video-title"></h2>
+          <p id="video-meta"></p>
+        </div>
+        <div class="action-btns">
+          <button class="btn-outline" id="like-btn">👍 Like (<span id="like-count">0</span>)</button>
+          <button class="btn-outline hidden" id="rename-btn">✏️ Rename</button>
+          <button class="btn-outline" id="close-player-btn">✕ Close</button>
+        </div>
+      </div>
+
+      <div class="box">
+        <h3 style="margin:0 0 12px;font-size:16px;">Comments (<span id="comment-count">0</span>)</h3>
+        <form class="row" id="comment-form" style="margin-bottom:14px;">
+          <input type="text" id="comment-author" placeholder="Your name..." required />
+                   <input type="text" id="comment-text" class="grow" placeholder="Write a comment..." required />
+          <button type="button" class="btn-outline hidden" id="cancel-private-btn">✕ Public</button>
+          <button type="submit" class="btn-primary">Post</button>
+        </form>
+        <div id="comment-list"></div>
+      </div>
+    </div>
+
+    <div id="upload-wrapper"></div>
+
+<h3 id="feed-heading">Community Feed</h3>
+
+    <div class="grid" id="video-list"></div>
+  </div>
+
+  <div class="modal-bg" id="auth-modal">
+    <div class="modal-box">
+      <h3 style="margin:0;">Welcome to PMCast</h3>
+      <p style="margin:0;font-size:13px;color:#9ca3af;">Create an account to upload and protect your videos.</p>
+      <input type="text" id="auth-username" placeholder="Username" />
+      <input type="password" id="auth-password" placeholder="Password" />
+      <div id="auth-error" style="color:#ff3b5c;font-size:13px;"></div>
+      <div class="row">
+        <button class="btn-primary" style="flex:1;" id="login-submit">Log In</button>
+        <button class="btn-outline" style="flex:1;" id="signup-submit">Sign Up</button>
+      </div>
+      <button class="btn-outline" id="close-auth-btn">Cancel</button>
+    </div>
+  </div>
+  <script>
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+    let deferredPrompt;
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredPrompt = e; });
+    document.getElementById('install-btn').onclick = async () => {
+      if (deferredPrompt) { deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; }
+      else alert('To install PMCast:\n• Chrome / Edge: Click the Install icon in the address bar or 3 dots -> Apps -> Install PMCast.\n• iPhone Safari: Tap Share -> Add to Home Screen.');
+    };
+
+    const videoEl = document.getElementById('player');
+    let hls;
+    let allVideos = new Array();
+    let currentVideo = null;
+    let currentUser = null;
+    let privateTarget = '';
+    let authToken = localStorage.getItem('pmcast_token') || '';
+
+    const authHeaders = () => authToken ? { 'Authorization': 'Bearer ' + authToken } : {};
+
+    function closePlayer() {
+      videoEl.pause();
+      if (hls) hls.destroy();
+      currentVideo = null;
+      document.getElementById('player-section').classList.add('hidden');
+    }
+    document.getElementById('close-player-btn').onclick = closePlayer;
+    document.getElementById('home-logo').onclick = closePlayer;
+
+    function updateAuthUI() {
+      const loggedIn = Boolean(currentUser);
+      document.getElementById('open-auth-btn').classList.toggle('hidden', loggedIn);
+      document.getElementById('logout-btn').classList.toggle('hidden', !loggedIn);
+      document.getElementById('user-badge').textContent = loggedIn ? '@' + currentUser.username : '';
+      const authorInput = document.getElementById('comment-author');
+      authorInput.value = loggedIn ? currentUser.username : '';
+      authorInput.readOnly = loggedIn;
+
+      const wrapper = document.getElementById('upload-wrapper');
+      wrapper.innerHTML = '';
+      const box = document.createElement('div');
+      box.className = 'box row';
+
+      if (loggedIn) {
+        const form = document.createElement('form');
+        form.className = 'row';
+        form.style.width = '100%';
+        const t = document.createElement('input');
+        t.type = 'text'; t.id = 'title-input'; t.className = 'grow'; t.placeholder = 'Video title...'; t.required = true;
+        const f = document.createElement('input');
+        f.type = 'file'; f.id = 'file-input'; f.accept = 'video/*'; f.required = true;
+        const b = document.createElement('button');
+        b.type = 'submit'; b.className = 'btn-primary'; b.id = 'upload-btn'; b.textContent = 'Upload & Stream';
+        const st = document.createElement('div');
+        st.id = 'status';
+        form.append(t, f, b, st);
+        form.onsubmit = handleUpload;
+        box.appendChild(form);
+      } else {
+        box.style.justifyContent = 'space-between';
+        const span = document.createElement('span');
+        span.textContent = 'Want to upload your own videos to PMCast?';
+        const btn = document.createElement('button');
+        btn.className = 'btn-primary';
+        btn.textContent = 'Log In or Sign Up to Upload';
+        btn.onclick = () => { document.getElementById('auth-modal').style.display = 'flex'; };
+        box.append(span, btn);
+      }
+      wrapper.appendChild(box);
+
+            document.getElementById('feed-heading').textContent = loggedIn ? 'My Videos' : 'Community Feed';
+      if (currentVideo) document.getElementById('rename-btn').classList.toggle('hidden', !(loggedIn && currentVideo.ownerId === currentUser.id));
+      runSearch();
+
+    }
+
+       async function checkSession() {
+      if (!authToken) return updateAuthUI();
+      const res = await fetch('/api/me', { headers: authHeaders() });
+      const data = await res.json();
+      currentUser = data.user;
+      if (!currentUser) { authToken = ''; localStorage.removeItem('pmcast_token'); }
+      updateAuthUI();
+    }
+
+    async function handleAuth(endpoint) {
+      const username = document.getElementById('auth-username').value;
+      const password = document.getElementById('auth-password').value;
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        document.getElementById('auth-error').textContent = data.error || 'Failed';
+        return;
+      }
+      authToken = data.token;
+      currentUser = data.user;
+      localStorage.setItem('pmcast_token', authToken);
+      document.getElementById('auth-modal').style.display = 'none';
+      updateAuthUI();
+    }
+
+    document.getElementById('open-auth-btn').onclick = () => { document.getElementById('auth-modal').style.display = 'flex'; };
+    document.getElementById('close-auth-btn').onclick = () => { document.getElementById('auth-modal').style.display = 'none'; };
+    document.getElementById('login-submit').onclick = () => handleAuth('/api/login');
+    document.getElementById('signup-submit').onclick = () => handleAuth('/api/signup');
+    document.getElementById('logout-btn').onclick = () => {
+      authToken = '';
+      currentUser = null;
+      localStorage.removeItem('pmcast_token');
+      updateAuthUI();
+    };
+
+        function renderComments(comments) {
+      const items = Array.isArray(comments) ? comments : new Array();
+      document.getElementById('comment-count').textContent = items.length;
+      const list = document.getElementById('comment-list');
+      list.innerHTML = '';
+      if (!items.length) {
+        const empty = document.createElement('p');
+        empty.style.color = '#71717a';
+        empty.textContent = 'No comments yet.';
+        list.appendChild(empty);
+        return;
+      }
+      items.forEach(c => {
+        const div = document.createElement('div');
+        div.className = 'comment-item';
+        const strong = document.createElement('strong');
+        strong.textContent = c.author + (c.privateTo ? ' 🔒 (Private to ' + c.privateTo + ')' : '');
+        const span = document.createElement('span');
+        span.textContent = c.date;
+
+        const replyBtn = document.createElement('button');
+        replyBtn.type = 'button';
+        replyBtn.textContent = 'Reply Privately';
+        replyBtn.style.cssText = 'background:none;border:none;color:#38bdf8;font-size:12px;cursor:pointer;margin-left:10px;';
+        replyBtn.onclick = () => {
+          privateTarget = c.author;
+          const input = document.getElementById('comment-text');
+          input.placeholder = 'Private reply to ' + c.author + ' (only you & ' + c.author + ' see this)...';
+          document.getElementById('cancel-private-btn').classList.remove('hidden');
+          input.focus();
+        };
+
+        const p = document.createElement('p');
+        p.textContent = c.text;
+        div.append(strong, span, replyBtn, p);
+        list.appendChild(div);
+      });
+    }
+
+
+       async function playVideo(video, countView = true) {
+      document.getElementById('search-input').value = '';
+      currentVideo = video;
+      document.getElementById('player-section').classList.remove('hidden');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      document.getElementById('video-title').textContent = video.title;
+      document.getElementById('like-count').textContent = video.likes || 0;
+      document.getElementById('rename-btn').classList.toggle('hidden', !(currentUser && video.ownerId === currentUser.id));
+      renderComments(video.comments);
+
+      if (countView) {
+        const res = await fetch('/api/videos/' + video.id + '/view', { method: 'POST' });
+        if (res.ok) {
+          video.views = (await res.json()).views;
+          runSearch();
+        }
+      }
+      document.getElementById('video-meta').textContent = video.channel + ' • ' + (video.views || 1) + ' views';
+
+      if (Hls.isSupported()) {
+        if (hls) hls.destroy();
+        hls = new Hls();
+        hls.loadSource(video.streamUrl);
+        hls.attachMedia(videoEl);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => videoEl.play());
+      } else if (videoEl.canPlayType('application/vnd.apple.mpegurl')) {
+        videoEl.src = video.streamUrl;
+        videoEl.play();
+      }
+    }
+
+    document.getElementById('like-btn').onclick = async () => {
+      if (!currentVideo) return;
+      const res = await fetch('/api/videos/' + currentVideo.id + '/like', { method: 'POST' });
+      if (res.ok) {
+        currentVideo.likes = (await res.json()).likes;
+        document.getElementById('like-count').textContent = currentVideo.likes;
+        runSearch();
+      }
+    };
+
+    document.getElementById('rename-btn').onclick = async () => {
+      if (!currentVideo) return;
+      const newTitle = prompt('Enter new video title:', currentVideo.title);
+      if (!newTitle || !newTitle.trim()) return;
+      const res = await fetch('/api/videos/' + currentVideo.id, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ title: newTitle })
+      });
+      if (res.ok) {
+        currentVideo.title = newTitle.trim();
+        document.getElementById('video-title').textContent = currentVideo.title;
+        runSearch();
+      }
+    };
+
+
+        document.getElementById('cancel-private-btn').onclick = () => {
+      privateTarget = '';
+      document.getElementById('comment-text').placeholder = 'Write a comment...';
+      document.getElementById('cancel-private-btn').classList.add('hidden');
+    };
+
+    document.getElementById('comment-form').onsubmit = async (e) => {
+      e.preventDefault();
+      if (!currentVideo) return;
+      const res = await fetch('/api/videos/' + currentVideo.id + '/comments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({
+          author: document.getElementById('comment-author').value,
+          text: document.getElementById('comment-text').value,
+          privateTo: privateTarget
+        })
+      });
+      if (res.ok) {
+        currentVideo.comments = await res.json();
+        document.getElementById('comment-text').value = '';
+        document.getElementById('cancel-private-btn').click();
+        renderComments(currentVideo.comments);
+      }
+    };
+
+    async function deleteVideo(e, id) {
+      e.stopPropagation();
+      if (!confirm('Delete your video permanently?')) return;
+      const res = await fetch('/api/videos/' + id, { method: 'DELETE', headers: authHeaders() });
+      if (res.ok) {
+        if (currentVideo && currentVideo.id === id) closePlayer();
+        await loadLibrary();
+      }
+    }
+
+    function renderVideos(videos) {
+      const list = document.getElementById('video-list');
+      list.innerHTML = '';
+      videos.forEach(video => {
+        const card = document.createElement('div');
+        card.className = 'card';
+
+        if (video.thumbnail) {
+          const img = document.createElement('img');
+          img.className = 'thumb';
+          img.src = video.thumbnail;
+          img.alt = video.title;
+          card.appendChild(img);
+        } else {
+          const ph = document.createElement('div');
+          ph.className = 'thumb';
+          ph.textContent = '▶';
+          card.appendChild(ph);
+        }
+
+        const body = document.createElement('div');
+        body.className = 'card-body';
+
+        const info = document.createElement('div');
+        const h3 = document.createElement('h3');
+        h3.textContent = video.title;
+        const span = document.createElement('span');
+        span.textContent = video.channel + ' • ' + (video.views || 1) + ' views • 👍 ' + (video.likes || 0);
+        info.append(h3, span);
+        body.appendChild(info);
+
+        if (currentUser && video.ownerId === currentUser.id) {
+          const btn = document.createElement('button');
+          btn.className = 'del-btn';
+          btn.textContent = '✕';
+          btn.onclick = (e) => deleteVideo(e, video.id);
+          body.appendChild(btn);
+        }
+
+        card.appendChild(body);
+        card.onclick = () => playVideo(video, true);
+        list.appendChild(card);
+      });
+    }
+    async function loadLibrary() {
+      const res = await fetch('/api/videos', { headers: authHeaders() });
+      allVideos = await res.json();
+      runSearch();
+    }
+
+
+    function runSearch() {
+      const t = document.getElementById('search-input').value.toLowerCase().trim();
+      const baseList = currentUser
+        ? allVideos.filter(v => v.ownerId === currentUser.id)
+        : allVideos;
+
+      renderVideos(baseList.filter(v =>
+        (v.title || '').toLowerCase().includes(t) ||
+        (v.channel || '').toLowerCase().includes(t)
+      ));
+    }
+    document.getElementById('search-input').addEventListener('input', runSearch);
+    document.getElementById('search-btn').addEventListener('click', runSearch);
+
+    async function handleUpload(e) {
+      e.preventDefault();
+      const btn = document.getElementById('upload-btn');
+      const status = document.getElementById('status');
+      const formData = new FormData();
+      formData.append('title', document.getElementById('title-input').value);
+      formData.append('video', document.getElementById('file-input').files.item(0));
+      btn.disabled = true;
+      status.textContent = 'Processing video...';
+      try {
+        const res = await fetch('/api/upload', { method: 'POST', headers: authHeaders(), body: formData });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Upload failed');
+        status.textContent = 'Stream ready!';
+        e.target.reset();
+        await loadLibrary();
+        playVideo(data, false);
+      } catch (err) {
+        status.textContent = 'Error: ' + err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    checkSession().then(loadLibrary);
+  </script>
+</body>
+</html>
